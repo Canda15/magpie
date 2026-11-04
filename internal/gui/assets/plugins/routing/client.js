@@ -794,11 +794,18 @@ function routingPage(part) {
         t("All output tokens the vendor counted, reasoning and tool calls included, a second from the first output to the end, over the streamed replies") + ". " + t("A reply whose stream didn't show its reasoning being written is timed from when its request went out")],
       cost: ["cost", "Cost", routeCost(r), [r.priced ? costNote() : routeCredits([r]) ? "" : t("No known price or token counts for this request"), routeCredits([r]) ? creditsNote() : ""].filter(Boolean).join("\n")],
     };
-    return visibleMetrics.map((key) => values[key]).filter((metric) => metric[2] !== "—");
+    const out = visibleMetrics.map((key) => values[key]).filter((metric) => metric[2] !== "—");
+    // 结束之后「客户端到底收到多少字节」只剩这里有记录：流式途中那三格是临时的，
+    // 请求一结束就被 paintLive 摘掉。它不进 visibleMetrics 那套开关——传输量不是
+    // 「要看哪个维度」的选择，而是这次请求发生过的事实。
+    if (r.done && r.bytes) out.push(["received", "Received", liveSize(r.bytes), t("How much of this reply has reached the client, framing included")]);
+    return out;
   }
   function metricElement([cls, label, value, help], compact = false) {
     const metric = el("span", "rt-metric " + (cls === "cost" ? "cost-metric" : cls));
-    if (!compact || cls === "ttft" || cls === "cache-hit") metric.append(el("span", "k", t(label)));
+    // "received" 在这一行里保留标签：旁边是 "0 tok/s" 这类没有单位的数，
+    // 光一个 "274 B" 说不清它数的是什么。
+    if (!compact || cls === "ttft" || cls === "cache-hit" || cls === "received") metric.append(el("span", "k", t(label)));
     metric.append(el("span", "v" + (cls === "cost" ? " cost" : ""), value));
     if (compact && cls === "tokens") metric.append(el("span", "k", t("{n} tokens", { n: "" }).trim()));
     metric.title = help || t(label);
@@ -4888,7 +4895,13 @@ function routingPage(part) {
           // until the request's own takes its place
           const [, how, ok] = outcome(r), sp = !ok || tryseat(r, ok) !== id ? ""
             : r.done ? rowSpeed(r, how)?.text || "" : ok.done && tryOk(ok) ? liveSpeed(r) : "";
-          p = (agents.size > 1 ? t("answered {agent}", { agent: agentName(r.agent) }) : t("answered this request")) + (said && " · " + said) + (sp ? " · " + sp : "");
+          // 答完之后这一格原本只剩「回答了这个请求」，谁也不知道这次传了多少。
+          // 补上传了的字节与端点报的输出 tokens（端点没报就只写字节），不写
+          // 「几秒前」——那说的是「多久没动静」，答完就没有意义了。
+          const ended = r.done && r.id === cur.id && r.bytes
+            ? [liveSize(r.bytes), r.out ? t("{n} tokens", { n: tokens(r.out) }) : ""].filter(Boolean).join(" · ")
+            : "";
+          p = (agents.size > 1 ? t("answered {agent}", { agent: agentName(r.agent) }) : t("answered this request")) + (said && " · " + said) + (sp ? " · " + sp : "") + (ended ? " · " + ended : "");
           named = titleOf(r);
         }
       }

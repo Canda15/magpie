@@ -133,8 +133,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.waitForFunction(() => document.querySelector(".rt-req .rt-metric.speed .v"));
           const listed = (await page.locator(".rt-req").first().locator(".rt-metric.speed .v").textContent()).trim();
           assert.equal(listed, await say("{n} tok/s", { n: 100 }));
-          await page.waitForFunction((want) => [...document.querySelectorAll(".rt-accts li .pick")].some((p) => p.textContent.trim() === want), answered + " · " + listed);
-          assert.equal(await pick(second), answered + " · " + listed);
+          const ended = "8.0 KiB · " + await say("{n} tokens", { n: "600" });
+          await page.waitForFunction((want) => [...document.querySelectorAll(".rt-accts li .pick")].some((p) => p.textContent.trim() === want), answered + " · " + listed + " · " + ended);
+          assert.equal(await pick(second), answered + " · " + listed + " · " + ended);
           assert.equal(await pick("first@example.com"), "");
           assert.deepEqual(errors, []);
         });
